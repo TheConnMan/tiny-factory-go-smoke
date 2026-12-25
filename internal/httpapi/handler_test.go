@@ -104,6 +104,81 @@ func TestListBookmarksOmittedOrEmptyQReturnsAll(t *testing.T) {
 	}
 }
 
+func TestCreateBookmarkRejectsInvalidURL(t *testing.T) {
+	router := newTestRouter()
+
+	for _, rawURL := range []string{
+		"",
+		"example.com",
+		"not-a-url",
+		"ftp://example.com/file",
+		"javascript:alert(1)",
+	} {
+		body := bytes.NewBufferString(`{"title":"Example","url":"` + rawURL + `"}`)
+		req := httptest.NewRequest(http.MethodPost, "/bookmarks", body)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%q: expected 400, got %d: %s", rawURL, rec.Code, rec.Body.String())
+		}
+		var resp map[string]string
+		if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+			t.Fatalf("%q: decode failed: %v", rawURL, err)
+		}
+		if resp["error"] != bookmark.ErrInvalidURL.Error() {
+			t.Fatalf("%q: expected error %q, got %q", rawURL, bookmark.ErrInvalidURL.Error(), resp["error"])
+		}
+	}
+
+	code, items := listBookmarks(t, router, "/bookmarks")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	if len(items) != 0 {
+		t.Fatalf("expected no bookmarks persisted, got %d", len(items))
+	}
+}
+
+func TestCreateBookmarkRejectsEmptyTitle(t *testing.T) {
+	router := newTestRouter()
+
+	body := bytes.NewBufferString(`{"title":"   ","url":"https://example.com"}`)
+	req := httptest.NewRequest(http.MethodPost, "/bookmarks", body)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]string
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if resp["error"] != bookmark.ErrInvalidTitle.Error() {
+		t.Fatalf("expected error %q, got %q", bookmark.ErrInvalidTitle.Error(), resp["error"])
+	}
+}
+
+func TestCreateBookmarkAcceptsHTTPAndHTTPS(t *testing.T) {
+	router := newTestRouter()
+
+	for _, rawURL := range []string{
+		"http://example.com",
+		"https://example.com/path?q=1",
+	} {
+		createBookmark(t, router, "Example", rawURL)
+	}
+
+	code, items := listBookmarks(t, router, "/bookmarks")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	if len(items) != 2 {
+		t.Fatalf("expected 2 bookmarks, got %d", len(items))
+	}
+}
+
 func TestBookmarkCRUDLifecycle(t *testing.T) {
 	router := newTestRouter()
 
