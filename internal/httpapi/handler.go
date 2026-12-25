@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -32,8 +33,20 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func (s *Server) handleList(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.svc.List())
+func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
+	bookmarks := s.svc.List()
+	q := r.URL.Query().Get("q")
+	if q != "" {
+		needle := strings.ToLower(q)
+		filtered := make([]bookmark.Bookmark, 0, len(bookmarks))
+		for _, b := range bookmarks {
+			if strings.Contains(strings.ToLower(b.Title), needle) {
+				filtered = append(filtered, b)
+			}
+		}
+		bookmarks = filtered
+	}
+	writeJSON(w, http.StatusOK, bookmarks)
 }
 
 type createRequest struct {
