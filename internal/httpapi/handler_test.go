@@ -104,6 +104,95 @@ func TestListBookmarksOmittedOrEmptyQReturnsAll(t *testing.T) {
 	}
 }
 
+func TestListBookmarksLimit(t *testing.T) {
+	router := newTestRouter()
+	createBookmark(t, router, "One", "https://one.example.com")
+	createBookmark(t, router, "Two", "https://two.example.com")
+	createBookmark(t, router, "Three", "https://three.example.com")
+
+	tests := []struct {
+		name   string
+		target string
+		want   int
+	}{
+		{"smaller than result count", "/bookmarks?limit=2", 2},
+		{"equal to result count", "/bookmarks?limit=3", 3},
+		{"larger than result count", "/bookmarks?limit=10", 3},
+		{"omitted", "/bookmarks", 3},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			code, items := listBookmarks(t, router, tc.target)
+			if code != http.StatusOK {
+				t.Fatalf("expected 200, got %d", code)
+			}
+			if len(items) != tc.want {
+				t.Fatalf("expected %d bookmarks, got %d", tc.want, len(items))
+			}
+		})
+	}
+}
+
+func TestListBookmarksLimitWithQ(t *testing.T) {
+	router := newTestRouter()
+	createBookmark(t, router, "Docs One", "https://one.example.com")
+	createBookmark(t, router, "Docs Two", "https://two.example.com")
+	createBookmark(t, router, "Docs Three", "https://three.example.com")
+	createBookmark(t, router, "Blog", "https://blog.example.com")
+
+	code, items := listBookmarks(t, router, "/bookmarks?q=docs&limit=2")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	if len(items) != 2 {
+		t.Fatalf("expected 2 bookmarks, got %d", len(items))
+	}
+	for _, b := range items {
+		if b.Title != "Docs One" && b.Title != "Docs Two" {
+			t.Fatalf("unexpected bookmark title %q", b.Title)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/bookmarks?q=nonexistent&limit=2", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if got := bytes.TrimSpace(rec.Body.Bytes()); string(got) != "[]" {
+		t.Fatalf("expected body [], got %q", got)
+	}
+}
+
+func TestListBookmarksInvalidLimit(t *testing.T) {
+	router := newTestRouter()
+	createBookmark(t, router, "One", "https://one.example.com")
+
+	targets := []string{
+		"/bookmarks?limit=abc",
+		"/bookmarks?limit=0",
+		"/bookmarks?limit=-1",
+		"/bookmarks?limit=",
+	}
+	for _, target := range targets {
+		t.Run(target, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var payload map[string]string
+			if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
+				t.Fatalf("decode error failed: %v", err)
+			}
+			if payload["error"] == "" {
+				t.Fatalf("expected error message, got %v", payload)
+			}
+		})
+	}
+}
+
 func TestBookmarkCRUDLifecycle(t *testing.T) {
 	router := newTestRouter()
 

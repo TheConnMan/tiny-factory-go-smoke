@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -45,6 +46,20 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		bookmarks = filtered
+	}
+	if values, ok := r.URL.Query()["limit"]; ok {
+		raw := ""
+		if len(values) > 0 {
+			raw = values[0]
+		}
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limit must be a positive integer"})
+			return
+		}
+		if limit < len(bookmarks) {
+			bookmarks = bookmarks[:limit]
+		}
 	}
 	writeJSON(w, http.StatusOK, bookmarks)
 }
