@@ -29,6 +29,81 @@ func TestHealthEndpoint(t *testing.T) {
 	}
 }
 
+func createBookmark(t *testing.T, router http.Handler, title, rawURL string) {
+	t.Helper()
+	body := bytes.NewBufferString(`{"title":"` + title + `","url":"` + rawURL + `"}`)
+	req := httptest.NewRequest(http.MethodPost, "/bookmarks", body)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func listBookmarks(t *testing.T, router http.Handler, target string) (int, []bookmark.Bookmark) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var items []bookmark.Bookmark
+	if err := json.NewDecoder(rec.Body).Decode(&items); err != nil {
+		t.Fatalf("decode list failed: %v", err)
+	}
+	return rec.Code, items
+}
+
+func TestListBookmarksFilterCaseInsensitive(t *testing.T) {
+	router := newTestRouter()
+	createBookmark(t, router, "Docs Home", "https://docs.example.com")
+	createBookmark(t, router, "API DOCS", "https://api.example.com")
+	createBookmark(t, router, "Blog", "https://blog.example.com")
+
+	code, items := listBookmarks(t, router, "/bookmarks?q=docs")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	if len(items) != 2 {
+		t.Fatalf("expected 2 bookmarks, got %d", len(items))
+	}
+	for _, b := range items {
+		if b.Title != "Docs Home" && b.Title != "API DOCS" {
+			t.Fatalf("unexpected bookmark title %q", b.Title)
+		}
+	}
+}
+
+func TestListBookmarksNoMatchReturnsEmptyArray(t *testing.T) {
+	router := newTestRouter()
+	createBookmark(t, router, "Docs Home", "https://docs.example.com")
+
+	req := httptest.NewRequest(http.MethodGet, "/bookmarks?q=nonexistent", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if got := bytes.TrimSpace(rec.Body.Bytes()); string(got) != "[]" {
+		t.Fatalf("expected body [], got %q", got)
+	}
+}
+
+func TestListBookmarksOmittedOrEmptyQReturnsAll(t *testing.T) {
+	router := newTestRouter()
+	createBookmark(t, router, "Docs Home", "https://docs.example.com")
+	createBookmark(t, router, "Blog", "https://blog.example.com")
+
+	for _, target := range []string{"/bookmarks", "/bookmarks?q="} {
+		code, items := listBookmarks(t, router, target)
+		if code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", target, code)
+		}
+		if len(items) != 2 {
+			t.Fatalf("%s: expected 2 bookmarks, got %d", target, len(items))
+		}
+	}
+}
+
 func TestBookmarkCRUDLifecycle(t *testing.T) {
 	router := newTestRouter()
 
