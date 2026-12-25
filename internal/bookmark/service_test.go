@@ -52,8 +52,17 @@ func TestServiceCreateValidation(t *testing.T) {
 	if _, err := svc.Create("Bad URL", "not-a-url"); !errors.Is(err, bookmark.ErrInvalidURL) {
 		t.Fatalf("expected ErrInvalidURL, got %v", err)
 	}
+	if _, err := svc.Create("Missing Scheme", "example.com"); !errors.Is(err, bookmark.ErrInvalidURL) {
+		t.Fatalf("expected ErrInvalidURL for missing scheme, got %v", err)
+	}
 	if _, err := svc.Create("FTP", "ftp://example.com/file"); !errors.Is(err, bookmark.ErrInvalidURL) {
 		t.Fatalf("expected ErrInvalidURL for ftp scheme, got %v", err)
+	}
+	if _, err := svc.Create("Scheme Only", "https://"); !errors.Is(err, bookmark.ErrInvalidURL) {
+		t.Fatalf("expected ErrInvalidURL for missing host, got %v", err)
+	}
+	if _, err := svc.Create("HTTP", "http://example.com"); err != nil {
+		t.Fatalf("expected http URL to be accepted, got %v", err)
 	}
 }
 
