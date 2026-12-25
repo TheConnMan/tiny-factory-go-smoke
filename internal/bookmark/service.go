@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -42,6 +43,8 @@ func NewService(store Store) *Service {
 }
 
 func (s *Service) Create(title, rawURL string) (Bookmark, error) {
+	title = strings.TrimSpace(title)
+	rawURL = strings.TrimSpace(rawURL)
 	if title == "" {
 		return Bookmark{}, ErrInvalidTitle
 	}
