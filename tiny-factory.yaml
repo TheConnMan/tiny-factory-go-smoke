@@ -1,0 +1,2 @@
+timeout: 30m
+check: 'GOFLAGS=-mod=readonly go test ./...'
